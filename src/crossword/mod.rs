@@ -1,12 +1,12 @@
 mod puzzle_time_utils;
 
-use crate::crossword::puzzle_time_utils::puzzle_period;
+use crate::crossword::puzzle_time_utils::{puzzle_date_from_datetime, puzzle_date_from_timestamp, puzzle_period};
 use chrono::NaiveDate;
 use log::{debug, error, info, warn};
 use reqwest::Error;
 use std::fmt::{Display, Formatter};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-
+use chrono::format::Numeric::Timestamp;
 use serde_json::Value;
 use serenity::all::{CreateActionRow, CreateButton, CreateEmbed, CreateMessage};
 use serenity::client::Context;
@@ -51,16 +51,9 @@ struct CrosswordWatcher {
 
 impl CrosswordWatcher {
     async fn check_crossword(&mut self) {
-        let date = query_nyt_latest_puzzle_date().await;
-        if date.is_err() {
-            warn!(
-                "Failed to get latest crossword from NYT: {}",
-                date.unwrap_err()
-            );
-            return;
-        }
-        if !&self.is_already_sent(date.as_ref().unwrap()).await {
-            self.send_crossword_message(date.unwrap()).await;
+        let date = puzzle_date_from_datetime(chrono::offset::Utc::now());
+        if !&self.has_already_sent(&date).await {
+            self.send_crossword_message(date).await;
         }
     }
 
@@ -84,7 +77,7 @@ impl CrosswordWatcher {
         }
     }
 
-    async fn is_already_sent(&mut self, date: &NaiveDate) -> bool {
+    async fn has_already_sent(&mut self, date: &NaiveDate) -> bool {
         if let Some(last_posted_puzzle) = &self.last_posted_puzzle {
             if last_posted_puzzle == date {
                 debug!("No message scan necessary");
